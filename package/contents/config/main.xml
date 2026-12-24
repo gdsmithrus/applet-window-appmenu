@@ -14,6 +14,14 @@
       <label>If true it always fills the maximum available width, even when there are no menu items shown.</label>
       <default>false</default>
     </entry>
+    <entry name="moveWindowOnDrag" type="Bool">
+      <label>If true, dragging the empty applet area moves the last active window on this screen.</label>
+      <default>false</default>
+    </entry>
+    <entry name="moveOnlyMaximized" type="Bool">
+      <label>If true, dragging the empty applet area only moves a maximized active window.</label>
+      <default>false</default>
+    </entry>
     <entry name="onlyActiveWindow" type="Bool">
       <label>If true the menu is only shown on the screen that currently has the globally active window.</label>
       <default>false</default>

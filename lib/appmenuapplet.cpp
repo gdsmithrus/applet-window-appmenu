@@ -230,6 +230,18 @@ QMenu *AppMenuApplet::createMenu(int idx) const
     return menu;
 }
 
+void AppMenuApplet::releaseMouseGrab(QQuickItem *item)
+{
+    if (!item || !item->window()) {
+        return;
+    }
+
+    QQuickItem *grabber = item->window()->mouseGrabberItem();
+    if (grabber == item) {
+        grabber->ungrabMouse();
+    }
+}
+
 void AppMenuApplet::onMenuAboutToHide()
 {
     if (m_currentMenu) {

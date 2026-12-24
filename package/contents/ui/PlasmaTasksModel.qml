@@ -180,4 +180,10 @@ Item {
             lastActiveTaskItem.toggleKeepAbove();
         }
     }
+
+    function startMove() {
+        if (lastActiveTaskItem && lastActiveTaskItem.isWindow) {
+            tasksModel.requestMove(lastActiveTaskItem.modelIndex());
+        }
+    }
 }

@@ -1,5 +1,13 @@
 ### CHANGELOG
 
+#### Version 0.9.2
+
+* add optional dragging of the active window from the empty applet area
+* optionally restrict window dragging to maximized windows
+* keep the maximized-only option disabled until window dragging is enabled
+* release the stale mouse grab after starting a window drag, so a second drag does not require an extra click
+* clarify that the maximized-only drag option restores the window when it is dragged
+
 #### Version 0.9.1
 
 * fix the dropdown menu sometimes not opening when maximize/restore on double click or wheel is enabled

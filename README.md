@@ -16,6 +16,7 @@ screen, so two applications on two monitors can show their menus at the same tim
 - Menu color schemes
 - Spacing customization
 - Maximize/restore the active window with double click or mouse wheel
+- Drag the last active window from the empty applet area, optionally only when it is maximized
 - Optional filters: only globally active window, only maximized windows
 - Per-screen last active window tracking (two monitors, two menus)
 

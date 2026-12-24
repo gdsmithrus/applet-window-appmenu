@@ -85,6 +85,9 @@ Q_SIGNALS:
 public Q_SLOTS:
     void trigger(QQuickItem *ctx, int idx);
 
+public:
+    Q_INVOKABLE void releaseMouseGrab(QQuickItem *item);
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 

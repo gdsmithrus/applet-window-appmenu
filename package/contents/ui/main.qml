@@ -38,6 +38,8 @@ PlasmoidItem {
     readonly property bool menuAvailable: appMenuModel.menuAvailable
     readonly property string currentScheme: plasmoid.configuration.selectedScheme
     readonly property bool onlyActiveWindow: plasmoid.configuration.onlyActiveWindow
+    readonly property bool moveWindowOnDrag: plasmoid.configuration.moveWindowOnDrag
+    readonly property bool moveOnlyMaximized: plasmoid.configuration.moveOnlyMaximized
 
     readonly property bool existsWindowActive: windowInfoLoader.item && windowInfoLoader.item.existsWindowActive
     readonly property bool existsWindowShown: windowInfoLoader.item && windowInfoLoader.item.existsWindowShown
@@ -260,10 +262,56 @@ PlasmoidItem {
             width: Math.max(0, fullLayout.width - x)
             height: fullLayout.height
             enabled: plasmoid.configuration.fillWidth
-                     && (plasmoid.configuration.toggleMaximizedOnDoubleClick || plasmoid.configuration.toggleMaximizedOnMouseWheel)
+                     && (plasmoid.configuration.toggleMaximizedOnDoubleClick
+                         || plasmoid.configuration.toggleMaximizedOnMouseWheel
+                         || root.moveWindowOnDrag)
                      && !root.inEditMode
 
+            property point dragStart: Qt.point(0, 0)
+            property bool dragged: false
+
+            Timer {
+                id: releaseMouseGrabTimer
+                interval: 50
+                repeat: false
+                onTriggered: Plasmoid.releaseMouseGrab(maximizeArea)
+            }
+
+            onPressed: function(mouse) {
+                dragStart = Qt.point(mouse.x, mouse.y);
+                dragged = false;
+                releaseMouseGrabTimer.stop();
+            }
+
+            onPositionChanged: function(mouse) {
+                if (!pressed || dragged || !root.moveWindowOnDrag) {
+                    return;
+                }
+
+                if (root.moveOnlyMaximized && !root.isLastActiveWindowMaximized) {
+                    return;
+                }
+
+                const distance = Math.max(Math.abs(mouse.x - dragStart.x), Math.abs(mouse.y - dragStart.y));
+                if (distance < 4) {
+                    return;
+                }
+
+                dragged = true;
+                if (windowInfoLoader.item) {
+                    windowInfoLoader.item.startMove();
+                    // KWin takes over the pointer for the interactive move. The
+                    // QML MouseArea would otherwise stay in "pressed" state and
+                    // swallow the first click of the next drag attempt.
+                    releaseMouseGrabTimer.start();
+                }
+            }
+
             onDoubleClicked: {
+                if (dragged) {
+                    return;
+                }
+
                 if (plasmoid.configuration.toggleMaximizedOnDoubleClick && windowInfoLoader.item) {
                     windowInfoLoader.item.toggleMaximized();
                 }

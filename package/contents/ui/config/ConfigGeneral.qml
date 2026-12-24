@@ -33,6 +33,8 @@ KCM.SimpleKCM {
 
     property alias cfg_compactView: compactViewRadioButton.checked
     property alias cfg_fillWidth: fillWidthChk.checked
+    property alias cfg_moveWindowOnDrag: moveWindowOnDragChk.checked
+    property alias cfg_moveOnlyMaximized: moveOnlyMaximizedChk.checked
     property alias cfg_onlyActiveWindow: onlyActiveWindowChk.checked
     property alias cfg_filterByMaximized: maximizedChk.checked
     property alias cfg_spacing: spacingSlider.value
@@ -104,6 +106,19 @@ KCM.SimpleKCM {
             CheckBox {
                 id: fillWidthChk
                 text: i18n("Always use maximum available width")
+            }
+
+            CheckBox {
+                id: moveWindowOnDragChk
+                text: i18n("Move active window by dragging the empty applet area")
+                enabled: fillWidthChk.checked
+            }
+
+            CheckBox {
+                id: moveOnlyMaximizedChk
+                text: i18n("Only when the active window is maximized (restored when dragged)")
+                enabled: fillWidthChk.checked && moveWindowOnDragChk.checked
+                Layout.leftMargin: Kirigami.Units.gridUnit
             }
 
             CheckBox {
