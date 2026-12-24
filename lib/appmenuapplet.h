@@ -22,12 +22,12 @@
 #pragma once
 
 #include <Plasma/Applet>
-#include <QAbstractListModel>
+
+#include <QAbstractItemModel>
 #include <QPointer>
 
 class QQuickItem;
 class QMenu;
-class AppMenuModel;
 class DecorationPalette;
 
 class AppMenuApplet : public Plasma::Applet
@@ -35,6 +35,8 @@ class AppMenuApplet : public Plasma::Applet
     Q_OBJECT
 
     Q_PROPERTY(bool menuIsShown READ menuIsShown NOTIFY menuIsShownChanged)
+
+    Q_PROPERTY(QAbstractItemModel *model READ model WRITE setModel NOTIFY modelChanged)
 
     Q_PROPERTY(int view READ view WRITE setView NOTIFY viewChanged)
 
@@ -44,16 +46,13 @@ class AppMenuApplet : public Plasma::Applet
 
     Q_PROPERTY(QQuickItem *buttonGrid READ buttonGrid WRITE setButtonGrid NOTIFY buttonGridChanged)
 
-    Q_PROPERTY(QObject *model READ model WRITE setModel NOTIFY modelChanged)
-
 public:
-    enum ViewType
-    {
+    enum ViewType {
         FullView,
         CompactView
     };
 
-    explicit AppMenuApplet(QObject *parent, const QVariantList &data);
+    explicit AppMenuApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args);
     ~AppMenuApplet() override;
 
     void init() override;
@@ -65,8 +64,8 @@ public:
     QQuickItem *buttonGrid() const;
     void setButtonGrid(QQuickItem *buttonGrid);
 
-    QObject *model() const;
-    void setModel(QObject *model);
+    QAbstractItemModel *model() const;
+    void setModel(QAbstractItemModel *model);
 
     int view() const;
     void setView(int type);
@@ -74,7 +73,7 @@ public:
     QString menuColorScheme() const;
     void setMenuColorScheme(const QString &scheme);
 
-signals:
+Q_SIGNALS:
     void menuIsShownChanged();
     void modelChanged();
     void viewChanged();
@@ -83,7 +82,7 @@ signals:
     void menuColorSchemeChanged();
     void requestActivateIndex(int index);
 
-public slots:
+public Q_SLOTS:
     void trigger(QQuickItem *ctx, int idx);
 
 protected:
@@ -93,11 +92,9 @@ private:
     QMenu *createMenu(int idx) const;
     void setCurrentIndex(int currentIndex);
     void onMenuAboutToHide();
-    void repositionMenu();
+    void applyMenuPalette(QMenu *menu) const;
 
     bool inPanel() const;
-
-    QPoint proposedPos(QMenu *menu, QRect parentGeometry);
 
 private:
     QString m_menuColorScheme;
@@ -108,9 +105,9 @@ private:
     int m_currentIndex = -1;
     int m_viewType = FullView;
 
-    QRect m_currentParentGeometry;
     QPointer<QMenu> m_currentMenu;
+    QPointer<QMenu> m_sourceMenu;
     QPointer<QQuickItem> m_buttonGrid;
-    QPointer<QAbstractListModel> m_model;
+    QPointer<QAbstractItemModel> m_model;
     static int s_refs;
 };

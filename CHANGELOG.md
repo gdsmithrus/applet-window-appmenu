@@ -1,5 +1,19 @@
 ### CHANGELOG
 
+#### Version 0.9.1
+
+* fix the dropdown menu sometimes not opening when maximize/restore on double click or wheel is enabled
+* explicitly center menu text vertically
+* update authors and repository information
+
+#### Version 0.9.0
+
+* Plasma 6 / KF6 / Qt6 port
+* Wayland support through the Plasma 6 TaskManager QML module
+* per-screen last active window tracking: every screen keeps showing its own menu
+* option to restrict the menu to the globally active window
+* removed Latte Dock specific integration and X11-only code paths
+
 #### Version 0.8.0
 
 * use applet geometry to accept mouse events when inside latte docks and panels

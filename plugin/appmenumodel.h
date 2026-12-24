@@ -1,4 +1,4 @@
-/******************************************************************
+/*
  * Copyright 2016 Chinmoy Ranjan Pradhan <chinmoyrp65@gmail.com>
  *
  * This program is free software; you can redistribute it and/or
@@ -17,46 +17,40 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
- ******************************************************************/
+ */
 
-#ifndef APPMENUMODEL_H
-#define APPMENUMODEL_H
-
-//! local
-#include "wm/abstractwindowmanager.h"
+#pragma once
 
 #include <QAbstractListModel>
-#include <QStringList>
-#include <KWindowSystem>
 #include <QPointer>
-#include <QRect>
+#include <QString>
 
-class QMenu;
+#include <memory>
+
+#include <qqmlregistration.h>
+
 class QAction;
-class QModelIndex;
 class QDBusServiceWatcher;
+class QMenu;
 class KDBusMenuImporter;
 
 class AppMenuModel : public QAbstractListModel
 {
     Q_OBJECT
+    QML_ELEMENT
 
     Q_PROPERTY(bool menuAvailable READ menuAvailable WRITE setMenuAvailable NOTIFY menuAvailableChanged)
     Q_PROPERTY(bool visible READ visible NOTIFY visibleChanged)
 
-    Q_PROPERTY(bool filterByActive READ filterByActive WRITE setFilterByActive NOTIFY filterByActiveChanged)
-    Q_PROPERTY(bool filterChildren READ filterChildren WRITE setFilterChildren NOTIFY filterChildrenChanged)
+    Q_PROPERTY(QString serviceName READ serviceName WRITE setServiceName NOTIFY serviceNameChanged)
+    Q_PROPERTY(QString menuObjectPath READ menuObjectPath WRITE setMenuObjectPath NOTIFY menuObjectPathChanged)
 
-    Q_PROPERTY(QRect screenGeometry READ screenGeometry WRITE setScreenGeometry NOTIFY screenGeometryChanged)
-
-    Q_PROPERTY(QVariant winId READ winId WRITE setWinId NOTIFY winIdChanged)
 public:
     explicit AppMenuModel(QObject *parent = nullptr);
     ~AppMenuModel() override;
 
-    enum AppMenuRole
-    {
-        MenuRole = Qt::UserRole + 1, // TODO this should be Qt::DisplayRole
+    enum AppMenuRole {
+        MenuRole = Qt::UserRole + 1,
         ActionRole
     };
 
@@ -64,57 +58,49 @@ public:
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    bool filterByActive() const;
-    void setFilterByActive(bool active);
-
-    bool filterChildren() const;
-    void setFilterChildren(bool hideChildren);
-
     bool menuAvailable() const;
     void setMenuAvailable(bool set);
 
     bool visible() const;
 
-    QRect screenGeometry() const;
-    void setScreenGeometry(QRect geometry);
+    QString serviceName() const;
+    void setServiceName(const QString &serviceName);
 
-    QVariant winId() const;
-    void setWinId(const QVariant &id);
+    QString menuObjectPath() const;
+    void setMenuObjectPath(const QString &menuObjectPath);
 
-signals:
+Q_SIGNALS:
     void requestActivateIndex(int index);
 
-public slots:
-    void updateApplicationMenu(const QString &serviceName, const QString &menuObjectPath);
-
-private Q_SLOTS:
-    void update();
-
-signals:
     void menuAvailableChanged();
     void modelNeedsUpdate();
-    void filterByActiveChanged();
-    void filterChildrenChanged();
     void visibleChanged();
-    void screenGeometryChanged();
-    void winIdChanged();
+    void serviceNameChanged();
+    void menuObjectPathChanged();
+
+private Q_SLOTS:
+    void setVisible(bool visible);
+    void update();
+    void updateApplicationMenuFromProperties();
 
 private:
-    void initWM();
+    void scheduleMenuUpdate();
+    void updateApplicationMenu(const QString &serviceName, const QString &menuObjectPath);
 
-private:
-    bool m_updatePending = false;
-
-    QPointer<WM::AbstractWindowManager> m_wm;
-    QList<QMetaObject::Connection> m_wmconnections;
+    bool m_menuAvailable{false};
+    bool m_visible{false};
+    bool m_updatePending{false};
+    bool m_menuUpdateScheduled{false};
 
     QPointer<QMenu> m_menu;
 
-    QDBusServiceWatcher *m_serviceWatcher;
+    QDBusServiceWatcher *m_serviceWatcher{nullptr};
+
     QString m_serviceName;
     QString m_menuObjectPath;
 
-    QPointer<KDBusMenuImporter> m_importer;
-};
+    QString m_loadedServiceName;
+    QString m_loadedMenuObjectPath;
 
-#endif
+    std::unique_ptr<KDBusMenuImporter> m_importer;
+};

@@ -22,12 +22,17 @@
 #define SCHEMESMODEL_H
 
 #include <QAbstractListModel>
+#include <QColor>
+#include <QString>
+
+#include <qqmlregistration.h>
 
 class SchemeColors;
 
 class SchemesModel : public QAbstractListModel
 {
     Q_OBJECT
+    QML_ELEMENT
     Q_PROPERTY(bool currentOptionIsShown READ currentOptionIsShown WRITE setCurrentOptionIsShown NOTIFY currentOptionIsShownChanged)
 
 public:
@@ -44,10 +49,10 @@ public:
     Q_INVOKABLE int indexOf(QString file);
     Q_INVOKABLE QColor backgroundOf(const int &index) const;
 
-signals:
+Q_SIGNALS:
     void currentOptionIsShownChanged();
 
-private slots:
+private Q_SLOTS:
     void initSchemes();
 
 private:

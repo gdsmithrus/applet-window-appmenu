@@ -22,15 +22,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "decorationpalette.h"
 
+#include <KColorScheme>
 #include <KConfigGroup>
 #include <KSharedConfig>
-#include <KColorScheme>
 
 #include <QDebug>
-#include <QPalette>
 #include <QFileInfo>
+#include <QPalette>
 #include <QStandardPaths>
-
 
 DecorationPalette::DecorationPalette(const QString &colorScheme)
     : m_colorScheme(QFileInfo(colorScheme).isAbsolute()
@@ -47,12 +46,14 @@ DecorationPalette::DecorationPalette(const QString &colorScheme)
         m_colorScheme = QStandardPaths::locate(QStandardPaths::GenericConfigLocation, colorScheme);
     }
 
-    m_watcher.addPath(m_colorScheme);
-    connect(&m_watcher, &QFileSystemWatcher::fileChanged, [this]() {
+    if (!m_colorScheme.isEmpty()) {
         m_watcher.addPath(m_colorScheme);
-        update();
-        emit changed();
-    });
+        connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
+            m_watcher.addPath(m_colorScheme);
+            update();
+            Q_EMIT changed();
+        });
+    }
 
     update();
 }
@@ -62,10 +63,10 @@ bool DecorationPalette::isValid() const
     return m_activeTitleBarColor.isValid();
 }
 
-QColor DecorationPalette::color(KDecoration2::ColorGroup group, KDecoration2::ColorRole role) const
+QColor DecorationPalette::color(KDecoration3::ColorGroup group, KDecoration3::ColorRole role) const
 {
-    using KDecoration2::ColorRole;
-    using KDecoration2::ColorGroup;
+    using KDecoration3::ColorGroup;
+    using KDecoration3::ColorRole;
 
     switch (role) {
         case ColorRole::Frame:
@@ -119,6 +120,10 @@ QPalette DecorationPalette::palette() const
 
 void DecorationPalette::update()
 {
+    if (m_colorScheme.isEmpty()) {
+        return;
+    }
+
     auto config = KSharedConfig::openConfig(m_colorScheme, KConfig::SimpleConfig);
     KConfigGroup wmConfig(config, QStringLiteral("WM"));
 
@@ -129,7 +134,7 @@ void DecorationPalette::update()
 
     m_palette = KColorScheme::createApplicationPalette(config);
 
-    m_activeFrameColor        = wmConfig.readEntry("frame", m_palette.color(QPalette::Active, QPalette::Background));
+    m_activeFrameColor        = wmConfig.readEntry("frame", m_palette.color(QPalette::Active, QPalette::Window));
     m_inactiveFrameColor      = wmConfig.readEntry("inactiveFrame", m_activeFrameColor);
     m_activeTitleBarColor     = wmConfig.readEntry("activeBackground", m_palette.color(QPalette::Active, QPalette::Highlight));
     m_inactiveTitleBarColor   = wmConfig.readEntry("inactiveBackground", m_inactiveFrameColor);
@@ -138,5 +143,4 @@ void DecorationPalette::update()
 
     KConfigGroup windowColorsConfig(config, QStringLiteral("Colors:Window"));
     m_warningForegroundColor = windowColorsConfig.readEntry("ForegroundNegative", QColor(237, 21, 2));
-
 }

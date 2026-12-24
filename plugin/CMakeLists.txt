@@ -1,37 +1,31 @@
-set(appmenuapplet_SRCS
-    appmenumodel.cpp
-    appmenuplugin.cpp
-    commontools.cpp
-    schemecolors.cpp
-    schemesmodel.cpp
-    wm/abstractwindowmanager.cpp
-    wm/waylandwindowmanager.cpp
-    wm/x11fallbackwindowmanager.cpp
-)
-
-add_library(appmenuplugin SHARED ${appmenuapplet_SRCS})
-
-# load dbusmenuqt
-find_package(Qt5 ${REQUIRED_QT_VERSION} CONFIG REQUIRED Widgets DBus)
-cmake_policy(SET CMP0063 NEW) # this is very important otherwise some signals are not recognized
 add_subdirectory(libdbusmenuqt)
 
-target_link_libraries(appmenuplugin
-                      Qt5::Core
-                      Qt5::Widgets
-                      Qt5::Quick
-                      KF5::Plasma
-                      KF5::WaylandClient
-                      KF5::WindowSystem
-                      PW::LibTaskManager
+ecm_add_qml_module(appmenuplugin
+    URI "org.kde.private.windowAppMenu"
+    VERSION 1.0
+    GENERATE_PLUGIN_SOURCE
+    DEPENDENCIES QtCore QtQml
+)
+
+target_sources(appmenuplugin PRIVATE
+    appmenumodel.cpp
+    appmenumodel.h
+    commontools.cpp
+    commontools.h
+    schemecolors.cpp
+    schemecolors.h
+    schemesmodel.cpp
+    schemesmodel.h
+)
+
+target_link_libraries(appmenuplugin PRIVATE
+                      Qt6::Core
+                      Qt6::Widgets
+                      Qt6::Quick
+                      Qt6::Qml
+                      Qt6::DBus
+                      KF6::CoreAddons
+                      KF6::ConfigCore
                       dbusmenuqt)
 
-if(HAVE_X11)
-    find_package(XCB MODULE REQUIRED COMPONENTS XCB)
-    set_package_properties(XCB PROPERTIES TYPE REQUIRED)
-    target_link_libraries(appmenuplugin Qt5::X11Extras XCB::XCB)
-endif()
-
-install(TARGETS appmenuplugin DESTINATION ${KDE_INSTALL_QMLDIR}/org/kde/private/windowAppMenu)
-
-install(FILES qmldir DESTINATION ${KDE_INSTALL_QMLDIR}/org/kde/private/windowAppMenu)
+ecm_finalize_qml_module(appmenuplugin)

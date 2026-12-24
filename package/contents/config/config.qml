@@ -19,14 +19,14 @@
  *
  ******************************************************************/
 
-import QtQuick 2.0
+import QtQuick
 
 import org.kde.plasma.configuration 2.0
 
 ConfigModel {
     ConfigCategory {
-         name: i18n("General")
-         icon: "plasma"
-         source: "config/ConfigGeneral.qml"
+        name: i18n("General")
+        icon: "preferences-desktop-color"
+        source: "config/ConfigGeneral.qml"
     }
 }

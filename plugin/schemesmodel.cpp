@@ -49,7 +49,7 @@ void SchemesModel::setCurrentOptionIsShown(bool isShown)
     }
 
     m_currentOptionIsShown = isShown;
-    emit currentOptionIsShownChanged();
+    Q_EMIT currentOptionIsShownChanged();
 }
 
 QVariant SchemesModel::data(const QModelIndex &index, int role) const
@@ -63,22 +63,22 @@ QVariant SchemesModel::data(const QModelIndex &index, int role) const
     switch (role) {
         case Qt::DisplayRole:
             if (index.row() == 0) {
-                return "Default";
+                return QStringLiteral("Default");
             }
 
             if (index.row() == 1 && m_currentOptionIsShown) {
-                return "Current Window";
+                return QStringLiteral("Current Window");
             }
 
             return d->schemeName();
 
         case Qt::UserRole + 4:
             if (index.row() == 0) {
-                return "_default_";
+                return QStringLiteral("_default_");
             }
 
             if (index.row() == 1 && m_currentOptionIsShown) {
-                return "_current_";
+                return QStringLiteral("_current_");
             }
 
             return d->schemeFile();
@@ -102,7 +102,7 @@ int SchemesModel::rowCount(const QModelIndex &parent) const
     return m_schemes.count();
 }
 
-QHash< int, QByteArray > SchemesModel::roleNames() const
+QHash<int, QByteArray> SchemesModel::roleNames() const
 {
     QHash<int, QByteArray> roles({
         {Qt::DisplayRole, QByteArrayLiteral("display")},
@@ -115,11 +115,11 @@ QHash< int, QByteArray > SchemesModel::roleNames() const
 
 QColor SchemesModel::backgroundOf(const int &index) const
 {
-    if (index>=0 && index<m_schemes.count()) {
+    if (index >= 0 && index < m_schemes.count()) {
         return m_schemes[index]->backgroundColor();
     }
 
-    return QColor("transparent");
+    return QColor(Qt::transparent);
 }
 
 void SchemesModel::initSchemes()
@@ -127,20 +127,20 @@ void SchemesModel::initSchemes()
     qDeleteAll(m_schemes);
     m_schemes.clear();
 
-    QString currentSchemePath = SchemeColors::possibleSchemeFile("kdeglobals");
+    const QString currentSchemePath = SchemeColors::possibleSchemeFile(QStringLiteral("kdeglobals"));
     insertSchemeInList(currentSchemePath);
 
-    QStringList standardPaths = AppletDecoration::standardPathsFor("color-schemes");
+    const QStringList standardPaths = AppletDecoration::standardPathsFor(QStringLiteral("color-schemes"));
 
     QStringList registeredSchemes;
 
-    for(auto path : standardPaths) {
-        QDir directory(path);
-        QStringList tempSchemes = directory.entryList(QStringList() << "*.colors" << "*.COLORS", QDir::Files);
+    for (const QString &path : standardPaths) {
+        const QDir directory(path);
+        const QStringList tempSchemes = directory.entryList(QStringList() << QStringLiteral("*.colors") << QStringLiteral("*.COLORS"), QDir::Files);
 
-        foreach (QString filename, tempSchemes) {
+        for (const QString &filename : tempSchemes) {
             if (!registeredSchemes.contains(filename)) {
-                QString fullPath = path + "/" + filename;
+                const QString fullPath = path + QLatin1Char('/') + filename;
                 insertSchemeInList(fullPath);
                 registeredSchemes << filename;
             }
@@ -157,7 +157,7 @@ void SchemesModel::insertSchemeInList(QString file)
     for (int i = 0; i < m_schemes.count(); i++) {
         SchemeColors *s = m_schemes[i];
 
-        int result = QString::compare(tempScheme->schemeName(), s->schemeName(), Qt::CaseInsensitive);
+        const int result = QString::compare(tempScheme->schemeName(), s->schemeName(), Qt::CaseInsensitive);
 
         if (result < 0) {
             atPos = i;
@@ -165,7 +165,6 @@ void SchemesModel::insertSchemeInList(QString file)
         } else {
             atPos = i + 1;
         }
-
     }
 
     m_schemes.insert(atPos, tempScheme);
@@ -173,11 +172,11 @@ void SchemesModel::insertSchemeInList(QString file)
 
 int SchemesModel::indexOf(QString file)
 {
-    if (file.isEmpty() || file == "_default_") {
+    if (file.isEmpty() || file == QStringLiteral("_default_")) {
         return 0;
     }
 
-    if (file == "_current_") {
+    if (file == QStringLiteral("_current_")) {
         return 1;
     }
 
@@ -191,4 +190,3 @@ int SchemesModel::indexOf(QString file)
 
     return -1;
 }
-

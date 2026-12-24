@@ -9,6 +9,7 @@
 #include "debug.h"
 
 // Qt
+#include <QActionGroup>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -32,7 +33,7 @@
 // Generated
 #include "dbusmenu_interface.h"
 
-//#define BENCHMARK
+// #define BENCHMARK
 #ifdef BENCHMARK
 static QTime sChrono;
 #endif
@@ -43,9 +44,9 @@ static QTime sChrono;
         return;                                                                                                                                                \
     }
 
-static const char *DBUSMENU_PROPERTY_ID = "_dbusmenu_id";
-static const char *DBUSMENU_PROPERTY_ICON_NAME = "_dbusmenu_icon_name";
-static const char *DBUSMENU_PROPERTY_ICON_DATA_HASH = "_dbusmenu_icon_data_hash";
+static constexpr const char *DBUSMENU_PROPERTY_ID = "_dbusmenu_id";
+static constexpr const char *DBUSMENU_PROPERTY_ICON_NAME = "_dbusmenu_icon_name";
+static constexpr const char *DBUSMENU_PROPERTY_ICON_DATA_HASH = "_dbusmenu_icon_data_hash";
 
 static QAction *createKdeTitle(QAction *action, QWidget *parent)
 {
@@ -69,10 +70,10 @@ public:
     DBusMenuImporter *q;
 
     DBusMenuInterface *m_interface;
-    QMenu *m_menu;
+    QMenu *m_menu = nullptr;
     using ActionForId = QMap<int, QAction *>;
     ActionForId m_actionForId;
-    QTimer *m_pendingLayoutUpdateTimer;
+    QTimer m_pendingLayoutUpdateTimer;
 
     QSet<int> m_idsRefreshedByAboutToShow;
     QSet<int> m_pendingLayoutUpdates;
@@ -147,7 +148,7 @@ public:
      */
     void updateAction(QAction *action, const QVariantMap &map, const QStringList &requestedProperties)
     {
-        Q_FOREACH (const QString &key, requestedProperties) {
+        for (const QString &key : requestedProperties) {
             updateActionProperty(action, key, map.value(key));
         }
     }
@@ -175,7 +176,7 @@ public:
 
     void updateActionLabel(QAction *action, const QVariant &value)
     {
-        QString text = swapMnemonicChar(value.toString(), '_', '&');
+        QString text = swapMnemonicChar(value.toString(), u'_', u'&');
         action->setText(text);
     }
 
@@ -266,11 +267,9 @@ DBusMenuImporter::DBusMenuImporter(const QString &service, const QString &path, 
 
     d->q = this;
     d->m_interface = new DBusMenuInterface(service, path, QDBusConnection::sessionBus(), this);
-    d->m_menu = nullptr;
 
-    d->m_pendingLayoutUpdateTimer = new QTimer(this);
-    d->m_pendingLayoutUpdateTimer->setSingleShot(true);
-    connect(d->m_pendingLayoutUpdateTimer, &QTimer::timeout, this, &DBusMenuImporter::processPendingLayoutUpdates);
+    d->m_pendingLayoutUpdateTimer.setSingleShot(true);
+    connect(&d->m_pendingLayoutUpdateTimer, &QTimer::timeout, this, &DBusMenuImporter::processPendingLayoutUpdates);
 
     connect(d->m_interface, &DBusMenuInterface::LayoutUpdated, this, &DBusMenuImporter::slotLayoutUpdated);
     connect(d->m_interface, &DBusMenuInterface::ItemActivationRequested, this, &DBusMenuImporter::slotItemActivationRequested);
@@ -289,7 +288,10 @@ DBusMenuImporter::~DBusMenuImporter()
     // Do not use "delete d->m_menu": even if we are being deleted we should
     // leave enough time for the menu to finish what it was doing, for example
     // if it was being displayed.
-    d->m_menu->deleteLater();
+    if (d->m_menu) {
+        // If StatusNotifierItemSource is gone before PlasmaDBusMenuImporter::menuUpdated, there is no menu
+        d->m_menu->deleteLater();
+    }
     delete d;
 }
 
@@ -300,16 +302,16 @@ void DBusMenuImporter::slotLayoutUpdated(uint revision, int parentId)
         return;
     }
     d->m_pendingLayoutUpdates << parentId;
-    if (!d->m_pendingLayoutUpdateTimer->isActive()) {
-        d->m_pendingLayoutUpdateTimer->start();
+    if (!d->m_pendingLayoutUpdateTimer.isActive()) {
+        d->m_pendingLayoutUpdateTimer.start();
     }
 }
 
 void DBusMenuImporter::processPendingLayoutUpdates()
 {
-    QSet<int> ids = d->m_pendingLayoutUpdates;
+    const QSet<int> ids = d->m_pendingLayoutUpdates;
     d->m_pendingLayoutUpdates.clear();
-    Q_FOREACH (int id, ids) {
+    for (int id : ids) {
         d->refresh(id);
     }
 }
@@ -324,7 +326,7 @@ QMenu *DBusMenuImporter::menu() const
 
 void DBusMenuImporterPrivate::slotItemsPropertiesUpdated(const DBusMenuItemList &updatedList, const DBusMenuItemKeysList &removedList)
 {
-    Q_FOREACH (const DBusMenuItem &item, updatedList) {
+    for (const DBusMenuItem &item : updatedList) {
         QAction *action = m_actionForId.value(item.id);
         if (!action) {
             // We don't know this action. It probably is in a menu we haven't fetched yet.
@@ -337,14 +339,15 @@ void DBusMenuImporterPrivate::slotItemsPropertiesUpdated(const DBusMenuItemList 
         }
     }
 
-    Q_FOREACH (const DBusMenuItemKeys &item, removedList) {
+    for (const DBusMenuItemKeys &item : removedList) {
         QAction *action = m_actionForId.value(item.id);
         if (!action) {
             // We don't know this action. It probably is in a menu we haven't fetched yet.
             continue;
         }
 
-        Q_FOREACH (const QString &key, item.properties) {
+        const auto properties{item.properties};
+        for (const QString &key : properties) {
             updateActionProperty(action, key, QVariant());
         }
     }
@@ -391,7 +394,7 @@ void DBusMenuImporter::slotGetLayoutFinished(QDBusPendingCallWatcher *watcher)
     // remove outdated actions
     QSet<int> newDBusMenuItemIds;
     newDBusMenuItemIds.reserve(rootItem.children.count());
-    for (const DBusMenuLayoutItem &item : qAsConst(rootItem.children)) {
+    for (const DBusMenuLayoutItem &item : std::as_const(rootItem.children)) {
         newDBusMenuItemIds << item.id;
     }
     for (QAction *action : menu->actions()) {
@@ -409,7 +412,7 @@ void DBusMenuImporter::slotGetLayoutFinished(QDBusPendingCallWatcher *watcher)
     }
 
     // insert or update new actions into our menu
-    for (const DBusMenuLayoutItem &dbusMenuItem : qAsConst(rootItem.children)) {
+    for (const DBusMenuLayoutItem &dbusMenuItem : std::as_const(rootItem.children)) {
         DBusMenuImporterPrivate::ActionForId::Iterator it = d->m_actionForId.find(dbusMenuItem.id);
         QAction *action = nullptr;
         if (it == d->m_actionForId.end()) {
@@ -434,9 +437,9 @@ void DBusMenuImporter::slotGetLayoutFinished(QDBusPendingCallWatcher *watcher)
         } else {
             action = *it;
             QStringList filteredKeys = dbusMenuItem.properties.keys();
-            filteredKeys.removeOne("type");
-            filteredKeys.removeOne("toggle-type");
-            filteredKeys.removeOne("children-display");
+            filteredKeys.removeOne(QStringLiteral("type"));
+            filteredKeys.removeOne(QStringLiteral("toggle-type"));
+            filteredKeys.removeOne(QStringLiteral("children-display"));
             d->updateAction(*it, dbusMenuItem.properties, filteredKeys);
             // Move the action to the tail so we can keep the order same as the dbus request.
             menu->removeAction(action);
@@ -528,9 +531,9 @@ QMenu *DBusMenuImporter::createMenu(QWidget *parent)
     return new QMenu(parent);
 }
 
-QIcon DBusMenuImporter::iconForName(const QString & /*name*/)
+QIcon DBusMenuImporter::iconForName(const QString &name)
 {
-    return QIcon();
+    return QIcon::fromTheme(name);
 }
 
 #include "moc_dbusmenuimporter.cpp"

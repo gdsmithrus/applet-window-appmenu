@@ -32,14 +32,14 @@ QString standardPath(QString subPath, bool localfirst)
 
     if (localfirst) {
         for (const auto &pt : paths) {
-            QString ptF = pt + "/" +subPath;
+            QString ptF = pt + QLatin1Char('/') + subPath;
             if (QFileInfo(ptF).exists()) {
                 return ptF;
             }
         }
     } else {
         for (int i=paths.count()-1; i>=0; i--) {
-            QString ptF = paths[i] + "/" +subPath;
+            QString ptF = paths[i] + QLatin1Char('/') + subPath;
             if (QFileInfo(ptF).exists()) {
                 return ptF;
             }
@@ -47,11 +47,11 @@ QString standardPath(QString subPath, bool localfirst)
     }
 
     //! in any case that above fails
-    if (QFileInfo("/usr/share/"+subPath).exists()) {
-        return "/usr/share/"+subPath;
+    if (QFileInfo(QStringLiteral("/usr/share/") + subPath).exists()) {
+        return QStringLiteral("/usr/share/") + subPath;
     }
 
-    return "";
+    return QString();
 }
 
 QStringList standardPaths(bool localfirst)
@@ -75,7 +75,7 @@ QStringList standardPathsFor(QString subPath, bool localfirst)
 {
     QStringList paths = standardPaths(localfirst);
 
-    QString separator = subPath.startsWith("/") ? "" : "/";
+    QString separator = subPath.startsWith(QLatin1Char('/')) ? QString() : QStringLiteral("/");
 
     for (int i=0; i<paths.count(); ++i) {
         paths[i] = paths[i] + separator + subPath;

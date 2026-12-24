@@ -1,5 +1,6 @@
 #!/bin/bash
-#Author: Michail Vourlakos
+#author: Michail Vourlakos
+#Plasma 6 port: George Smith
 #Summary: Uninstallation script
 #This script was written and tested on openSuSe Leap 42.1
 

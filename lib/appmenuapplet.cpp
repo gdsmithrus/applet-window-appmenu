@@ -20,67 +20,73 @@
  */
 
 #include "appmenuapplet.h"
-#include <config-appmenu.h>
-
 #include "decorationpalette.h"
 #include "../plugin/appmenumodel.h"
 
 #include <QAction>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QQuickItem>
-#include <QDBusConnection>
-#include <QDBusConnectionInterface>
-#include <QTimer>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QTimer>
 
-#include <KWindowSystem>
+#include <KPluginFactory>
 
 int AppMenuApplet::s_refs = 0;
+
 namespace
 {
 QString viewService()
 {
     return QStringLiteral("org.kde.kappmenuview");
 }
+
+Qt::Edges edgeFromLocation(Plasma::Types::Location location)
+{
+    switch (location) {
+    case Plasma::Types::TopEdge:
+        return Qt::TopEdge;
+    case Plasma::Types::BottomEdge:
+        return Qt::BottomEdge;
+    case Plasma::Types::LeftEdge:
+        return Qt::LeftEdge;
+    case Plasma::Types::RightEdge:
+        return Qt::RightEdge;
+    case Plasma::Types::Floating:
+    case Plasma::Types::Desktop:
+    case Plasma::Types::FullScreen:
+        break;
+    }
+    return Qt::Edges();
+}
 }
 
-AppMenuApplet::AppMenuApplet(QObject *parent, const QVariantList &data)
-    : Plasma::Applet(parent, data)
+AppMenuApplet::AppMenuApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args)
+    : Plasma::Applet(parent, data, args)
 {
-#if LibTaskManager_CURRENTMINOR_VERSION < 19 /*5.19*/
-    // Disable for Plasma Desktop < 5.19
-    if (KWindowSystem::isPlatformWayland()) {
-        return;
-    }
-#endif
-
     ++s_refs;
 
-    //if we're the first, regster the service
+    // If we are the first applet, register the service.
     if (s_refs == 1) {
         QDBusConnection::sessionBus().interface()->registerService(viewService(),
                                                                    QDBusConnectionInterface::QueueService,
                                                                    QDBusConnectionInterface::DontAllowReplacement);
     }
 
-    /*it registers or unregisters the service when the destroyed value of the applet change,
-      and not in the dtor, because:
-      when we "delete" an applet, it just hides it for about a minute setting its status
-      to destroyed, in order to be able to do a clean undo: if we undo, there will be
-      another destroyedchanged and destroyed will be false.
-      When this happens, if we are the only appmenu applet existing, the dbus interface
-      will have to be registered again*/
-    connect(this, &Applet::destroyedChanged, this, [this](bool destroyed) {
+    /* Register or unregister the service when the destroyed value of the applet
+       changes and not in the destructor because when we "delete" an applet it
+       only hides it for about a minute by setting its status to destroyed, so
+       that a clean undo is possible. */
+    connect(this, &Applet::destroyedChanged, this, [](bool destroyed) {
         if (destroyed) {
-            //if we were the last, unregister
             if (--s_refs == 0) {
                 QDBusConnection::sessionBus().interface()->unregisterService(viewService());
             }
         } else {
-            //if we're the first, regster the service
             if (++s_refs == 1) {
                 QDBusConnection::sessionBus().interface()->registerService(viewService(),
                                                                            QDBusConnectionInterface::QueueService,
@@ -96,19 +102,37 @@ void AppMenuApplet::init()
 {
 }
 
-QObject *AppMenuApplet::model() const
+bool AppMenuApplet::menuIsShown() const
+{
+    return m_currentMenu && m_menuVisible && m_currentMenu->isVisible();
+}
+
+QAbstractItemModel *AppMenuApplet::model() const
 {
     return m_model;
 }
 
-void AppMenuApplet::setModel(QObject *model)
+void AppMenuApplet::setModel(QAbstractItemModel *model)
 {
-    QAbstractListModel *appmodel = qobject_cast<QAbstractListModel *>(model);
-
-    if (appmodel && m_model != appmodel) {
-        m_model = appmodel;
-        emit modelChanged();
+    if (m_model == model) {
+        return;
     }
+
+    if (m_model) {
+        disconnect(m_model, nullptr, this, nullptr);
+    }
+
+    m_model = model;
+
+    if (m_model) {
+        connect(m_model, &QAbstractItemModel::modelReset, this, [this] {
+            if (m_currentMenu && (!m_model || m_model->rowCount() == 0)) {
+                m_currentMenu->hide();
+            }
+        });
+    }
+
+    Q_EMIT modelChanged();
 }
 
 int AppMenuApplet::view() const
@@ -120,7 +144,7 @@ void AppMenuApplet::setView(int type)
 {
     if (m_viewType != type) {
         m_viewType = type;
-        emit viewChanged();
+        Q_EMIT viewChanged();
     }
 }
 
@@ -133,7 +157,7 @@ void AppMenuApplet::setCurrentIndex(int currentIndex)
 {
     if (m_currentIndex != currentIndex) {
         m_currentIndex = currentIndex;
-        emit currentIndexChanged();
+        Q_EMIT currentIndexChanged();
     }
 }
 
@@ -150,14 +174,16 @@ void AppMenuApplet::setMenuColorScheme(const QString &scheme)
 
     m_menuColorScheme = scheme;
 
-    if (!m_menuColorScheme.isEmpty()) {
+    if (m_decorationPalette) {
         m_decorationPalette->deleteLater();
-        m_decorationPalette = new DecorationPalette(scheme);
-    } else {
-        m_decorationPalette->deleteLater();
+        m_decorationPalette = nullptr;
     }
 
-    emit menuColorSchemeChanged();
+    if (!m_menuColorScheme.isEmpty()) {
+        m_decorationPalette = new DecorationPalette(scheme);
+    }
+
+    Q_EMIT menuColorSchemeChanged();
 }
 
 QQuickItem *AppMenuApplet::buttonGrid() const
@@ -169,93 +195,57 @@ void AppMenuApplet::setButtonGrid(QQuickItem *buttonGrid)
 {
     if (m_buttonGrid != buttonGrid) {
         m_buttonGrid = buttonGrid;
-        emit buttonGridChanged();
+        Q_EMIT buttonGridChanged();
+    }
+}
+
+void AppMenuApplet::applyMenuPalette(QMenu *menu) const
+{
+    if (menu && m_decorationPalette) {
+        menu->setPalette(m_decorationPalette->palette());
     }
 }
 
 QMenu *AppMenuApplet::createMenu(int idx) const
 {
     QMenu *menu = nullptr;
-    QAction *action = nullptr;
+
+    if (!m_model) {
+        return nullptr;
+    }
 
     if (view() == CompactView) {
-        auto menuAction = static_cast<QAction*>(m_model->data(QModelIndex(), AppMenuModel::ActionRole).value<void *>());
-        if (menuAction) {
+        if (QAction *menuAction = m_model->data(QModelIndex(), AppMenuModel::ActionRole).value<QAction *>()) {
             menu = menuAction->menu();
         }
     } else if (view() == FullView) {
         const QModelIndex index = m_model->index(idx, 0);
-        const QVariant data = m_model->data(index, AppMenuModel::ActionRole);
-        action = (QAction *)data.value<void *>();
-        if (action) {
+        if (QAction *action = m_model->data(index, AppMenuModel::ActionRole).value<QAction *>()) {
             menu = action->menu();
         }
     }
 
-    if (menu && m_decorationPalette) {
-        menu->setPalette(m_decorationPalette->palette());
-    }
+    applyMenuPalette(menu);
 
     return menu;
 }
 
 void AppMenuApplet::onMenuAboutToHide()
 {
-    m_menuVisible = false;
+    if (m_currentMenu) {
+        auto *menuAction = m_currentMenu->menuAction();
+        if (menuAction) {
+            menuAction->setMenu(m_sourceMenu);
+        }
+    }
+
     setCurrentIndex(-1);
+    m_menuVisible = false;
+    Q_EMIT menuIsShownChanged();
 
-    if (!m_currentMenu) {
-        return;
+    if (m_buttonGrid) {
+        m_buttonGrid->setProperty("currentIndex", -1);
     }
-
-    //! Workaround: Send a fake QEvent::Leave to inform grid buttons for mouse leaving the view.
-    //! This is needed because after triggering menus through hovering over them when the user clicks
-    //! far from menus, the menus deactivate but for some reason an Enter event is sent and for that
-    //! reason a button think that containsMouse. Without that workaround the experience
-    //! is a bit broken because there case that buttons appear hovered without really be hovered.
-    QHoverEvent e(QEvent::Leave, QPoint(-5,-5),  QPoint(2, 2));
-    QCoreApplication::instance()->sendEvent(m_currentMenu->windowHandle()->transientParent(), &e);
-}
-
-void AppMenuApplet::repositionMenu()
-{
-    if (!m_currentMenu) {
-        return;
-    }
-
-    QPoint pos = proposedPos(m_currentMenu, m_currentParentGeometry);
-    m_currentMenu->move(pos);
-}
-
-bool AppMenuApplet::menuIsShown() const
-{
-    return m_currentMenu && m_menuVisible;
-}
-
-QPoint AppMenuApplet::proposedPos(QMenu *menu, QRect parentGeometry)
-{
-    if (!menu) {
-        return QPoint();
-    }
-
-    QPoint result = parentGeometry.topLeft();
-    const auto &geo =  menu->windowHandle()->transientParent()->screen()->geometry();
-
-    if (location() == Plasma::Types::TopEdge) {
-        result.setY(result.y() + parentGeometry.height());
-    } else if (location() == Plasma::Types::BottomEdge) {
-        result.setY(result.y() - menu->windowHandle()->height());
-    } else if (location() == Plasma::Types::LeftEdge) {
-        result.setX(result.x() + parentGeometry.width());
-    } else {
-        //Right Edge
-        result.setX(result.x() - menu->windowHandle()->width());
-    }
-
-    result = QPoint(qBound(geo.x(), result.x(), geo.x() + geo.width() - menu->windowHandle()->width()),
-                    qBound(geo.y(), result.y(), geo.y() + geo.height() - menu->windowHandle()->height()));
-
-    return result;
 }
 
 bool AppMenuApplet::inPanel() const
@@ -268,96 +258,118 @@ bool AppMenuApplet::inPanel() const
 
 void AppMenuApplet::trigger(QQuickItem *ctx, int idx)
 {
-    if (m_currentIndex == idx) {
+    if (m_currentIndex == idx && m_currentMenu && m_currentMenu->isVisible()) {
         return;
     }
 
-    if (!ctx || !ctx->window() || !ctx->window()->screen()) {
+    // The menu may have been closed without QMenu::aboutToHide being emitted
+    // (for example when the active window or the model changed). Do not let a
+    // stale index block the next popup.
+    if (!m_currentMenu || !m_currentMenu->isVisible()) {
+        m_menuVisible = false;
+        if (m_currentIndex != -1) {
+            setCurrentIndex(-1);
+        }
+    }
+
+    if (!ctx || !ctx->window() || !ctx->window()->screen() || !m_model) {
         return;
     }
 
     QMenu *actionMenu = createMenu(idx);
 
     if (actionMenu) {
-        //this is a workaround where Qt will fail to realize a mouse has been released
-        // this happens if a window which does not accept focus spawns a new window that takes focus and X grab
-        // whilst the mouse is depressed
+        // This is a workaround where Qt will fail to realize a mouse has been released.
+        // This happens if a window which does not accept focus spawns a new window that
+        // takes focus and X grab whilst the mouse is depressed.
         // https://bugreports.qt.io/browse/QTBUG-59044
-        // this causes the next click to go missing
-
-        //by releasing manually we avoid that situation
-
         auto ungrabMouseHack = [ctx]() {
             if (ctx && ctx->window() && ctx->window()->mouseGrabberItem()) {
-                // FIXME event forge thing enters press and hold move mode :/
                 ctx->window()->mouseGrabberItem()->ungrabMouse();
             }
         };
 
-        QTimer::singleShot(0, ctx, ungrabMouseHack);
-        //end workaround
+        if (view() == FullView) {
+            if (!m_currentMenu) {
+                m_currentMenu = new QMenu(qobject_cast<QWidget *>(actionMenu->parent()));
+                connect(m_currentMenu, &QMenu::aboutToHide, this, &AppMenuApplet::onMenuAboutToHide, Qt::UniqueConnection);
+                connect(m_currentMenu, &QObject::destroyed, this, [this] {
+                    m_menuVisible = false;
+                    setCurrentIndex(-1);
+                });
+            } else if (m_sourceMenu != actionMenu) {
+                auto *menuAction = m_currentMenu->menuAction();
+                for (QAction *action : m_currentMenu->actions()) {
+                    m_currentMenu->removeAction(action);
+                    m_sourceMenu->addAction(action);
+                }
+                menuAction->setMenu(m_sourceMenu);
+            }
 
-        QMenu *oldMenu = m_currentMenu;
+            m_sourceMenu = actionMenu;
+
+            auto *menuAction = m_sourceMenu->menuAction();
+            for (QAction *action : m_sourceMenu->actions()) {
+                m_sourceMenu->removeAction(action);
+                m_currentMenu->addAction(action);
+            }
+            menuAction->setMenu(m_currentMenu);
+        } else {
+            m_currentMenu = actionMenu;
+            m_sourceMenu = actionMenu;
+        }
+
+        applyMenuPalette(m_currentMenu);
+
+        QTimer::singleShot(0, ctx, ungrabMouseHack);
+
+        const QRect &geo = ctx->window()->screen()->availableVirtualGeometry();
 
         QPoint pos = ctx->window()->mapToGlobal(ctx->mapToScene(QPointF()).toPoint());
-        m_currentParentGeometry = QRect(pos, QSize(ctx->width(), ctx->height()));
 
-        bool firstmenuinitialization{m_currentMenu != actionMenu};
-        m_currentMenu = actionMenu;
+        const Qt::Edges edges = edgeFromLocation(location());
+        m_currentMenu->setProperty("_breeze_menu_seamless_edges", QVariant::fromValue(edges));
+
+        if (location() == Plasma::Types::TopEdge) {
+            pos.setY(pos.y() + qRound(ctx->height()));
+        }
+
+        m_currentMenu->adjustSize();
+
+        pos = QPoint(qBound(geo.x(), pos.x(), geo.x() + geo.width() - m_currentMenu->width()),
+                     qBound(geo.y(), pos.y(), geo.y() + geo.height() - m_currentMenu->height()));
 
         if (view() == FullView) {
-            actionMenu->installEventFilter(this);
-        }
-
-        //! Hiding the old menu before showing the new one is needed by wayland.
-        //! Without that code reordering half of menus in wayland are not shown
-        //! at all and wayland is complaining
-        actionMenu->winId();//create window handle
-        actionMenu->windowHandle()->setTransientParent(ctx->window());
-        pos = proposedPos(actionMenu, m_currentParentGeometry);
-
-        if (firstmenuinitialization) {
+            if (m_currentMenu->isVisible()) {
+                m_currentMenu->move(pos);
+            } else {
+                m_currentMenu->installEventFilter(this);
+                m_currentMenu->winId(); // create window handle
+                m_currentMenu->windowHandle()->setTransientParent(ctx->window());
+                m_currentMenu->popup(pos);
+            }
+        } else if (view() == CompactView) {
+            if (m_currentMenu->isEmpty()) {
+                // Do not try to pop up an empty menu in case the application gives us one.
+                return;
+            }
+            m_currentMenu->popup(pos);
             connect(actionMenu, &QMenu::aboutToHide, this, &AppMenuApplet::onMenuAboutToHide, Qt::UniqueConnection);
-            //! update menu positioning if menu width/height changed
-            connect(actionMenu->windowHandle(), &QWindow::heightChanged, this, &AppMenuApplet::repositionMenu);
-            connect(actionMenu->windowHandle(), &QWindow::widthChanged, this, &AppMenuApplet::repositionMenu);
-        }
-
-        if (KWindowSystem::isPlatformX11()) {
-            actionMenu->popup(pos);
-        }
-
-        // hide the old menu only after showing the new one to avoid brief flickering
-        // in other windows as they briefly re-gain focus
-        if (oldMenu && oldMenu != actionMenu) {
-            //don't initialize the currentIndex when another menu is already shown
-            disconnect(oldMenu, &QMenu::aboutToHide, this, &AppMenuApplet::onMenuAboutToHide);
-            disconnect(oldMenu->windowHandle(), &QWindow::widthChanged, this, &AppMenuApplet::repositionMenu);
-            disconnect(oldMenu->windowHandle(), &QWindow::heightChanged, this, &AppMenuApplet::repositionMenu);
-            disconnect(oldMenu, &QObject::destroyed, this, &AppMenuApplet::menuIsShownChanged);
-            oldMenu->hide();
-        }
-
-        if (KWindowSystem::isPlatformWayland()) {
-            actionMenu->popup(pos);
         }
 
         setCurrentIndex(idx);
         m_menuVisible = true;
-
-        emit menuIsShownChanged();
-    } else { // is it just an action without a menu?
+        Q_EMIT menuIsShownChanged();
+    } else {
         const QVariant data = m_model->index(idx, 0).data(AppMenuModel::ActionRole);
-        QAction *action = static_cast<QAction *>(data.value<void *>());
-
-        if (action) {
+        if (QAction *action = data.value<QAction *>()) {
             Q_ASSERT(!action->menu());
             action->trigger();
         }
     }
 }
 
-// FIXME TODO doesn't work on submenu
+// FIXME TODO does not work on submenus
 bool AppMenuApplet::eventFilter(QObject *watched, QEvent *event)
 {
     auto *menu = qobject_cast<QMenu *>(watched);
@@ -372,7 +384,7 @@ bool AppMenuApplet::eventFilter(QObject *watched, QEvent *event)
         // TODO right to left languages
         if (e->key() == Qt::Key_Left) {
             int desiredIndex = m_currentIndex - 1;
-            emit requestActivateIndex(desiredIndex);
+            Q_EMIT requestActivateIndex(desiredIndex);
             return true;
         } else if (e->key() == Qt::Key_Right) {
             if (menu->activeAction() && menu->activeAction()->menu()) {
@@ -380,7 +392,7 @@ bool AppMenuApplet::eventFilter(QObject *watched, QEvent *event)
             }
 
             int desiredIndex = m_currentIndex + 1;
-            emit requestActivateIndex(desiredIndex);
+            Q_EMIT requestActivateIndex(desiredIndex);
             return true;
         }
 
@@ -391,12 +403,11 @@ bool AppMenuApplet::eventFilter(QObject *watched, QEvent *event)
             return false;
         }
 
-        // Support Fitt's Law and take care the panel margins
-        const QPointF &windowLocalPos = m_buttonGrid->window()->mapFromGlobal(e->globalPos());
+        // Support Fitt's Law and take care of the panel margins.
+        QPointF windowLocalPos = m_buttonGrid->window()->mapFromGlobal(e->globalPosition());
         QPointF buttonGridLocalPos = m_buttonGrid->mapFromScene(windowLocalPos);
 
-        // In Latte panel >= v0.10 we can access applets visual geometry
-        QVariant appletsVisualGeomVariant = m_buttonGrid->window() ? m_buttonGrid->window()->property("_applets_layout_geometry") : QVariant();
+        QVariant appletsVisualGeomVariant = m_buttonGrid->window()->property("_applets_layout_geometry");
         QRect windowVisualGeom = m_buttonGrid->window()->geometry();
 
         if (appletsVisualGeomVariant.isValid()) {
@@ -405,7 +416,7 @@ bool AppMenuApplet::eventFilter(QObject *watched, QEvent *event)
             windowVisualGeom = appletsVisualGeom;
         }
 
-        if (inPanel() && windowVisualGeom.contains(e->globalPos()) && !m_buttonGrid->contains(buttonGridLocalPos)) {
+        if (inPanel() && windowVisualGeom.contains(e->globalPosition().toPoint()) && !m_buttonGrid->contains(buttonGridLocalPos)) {
             if (formFactor() == Plasma::Types::Horizontal) {
                 buttonGridLocalPos.setY(1);
             } else {
@@ -426,7 +437,7 @@ bool AppMenuApplet::eventFilter(QObject *watched, QEvent *event)
             return false;
         }
 
-        emit requestActivateIndex(buttonIndex);
+        Q_EMIT requestActivateIndex(buttonIndex);
     } else if (event->type() == QEvent::Leave) {
         if (!m_buttonGrid || !m_buttonGrid->window()) {
             return false;
@@ -438,6 +449,7 @@ bool AppMenuApplet::eventFilter(QObject *watched, QEvent *event)
     return false;
 }
 
-K_EXPORT_PLASMA_APPLET_WITH_JSON(appmenu, AppMenuApplet, "metadata.json")
+K_PLUGIN_CLASS(AppMenuApplet)
 
 #include "appmenuapplet.moc"
+#include "moc_appmenuapplet.cpp"

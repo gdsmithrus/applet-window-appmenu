@@ -1,27 +1,30 @@
 set(libdbusmenu_SRCS
-dbusmenuimporter.cpp
-dbusmenushortcut_p.cpp
-dbusmenutypes_p.cpp
-utils.cpp
+    dbusmenuimporter.cpp
+    dbusmenushortcut_p.cpp
+    dbusmenutypes_p.cpp
+    utils.cpp
+    dbusmenuimporter.h
+    dbusmenushortcut_p.h
+    dbusmenutypes_p.h
 )
 
 ecm_qt_declare_logging_category(libdbusmenu_SRCS HEADER debug.h
                                             IDENTIFIER DBUSMENUQT
                                             CATEGORY_NAME org.kde.libdbusmenuqt
-                                            DEFAULT_SEVERITY Info)
+                                            DEFAULT_SEVERITY Info
+                                            DESCRIPTION "libdbusmenu debug")
 
 set_source_files_properties(com.canonical.dbusmenu.xml PROPERTIES
    NO_NAMESPACE true
    INCLUDE "dbusmenutypes_p.h"
    CLASSNAME DBusMenuInterface
 )
-qt5_add_dbus_interface(libdbusmenu_SRCS com.canonical.dbusmenu.xml dbusmenu_interface)
-
+qt_add_dbus_interface(libdbusmenu_SRCS com.canonical.dbusmenu.xml dbusmenu_interface)
 
 add_library(dbusmenuqt STATIC ${libdbusmenu_SRCS})
 target_link_libraries(dbusmenuqt
-    Qt5::DBus
-    Qt5::Widgets
+    Qt6::DBus
+    Qt6::Widgets
 )
 
-add_subdirectory(test)
+set_target_properties(dbusmenuqt PROPERTIES POSITION_INDEPENDENT_CODE ON)
